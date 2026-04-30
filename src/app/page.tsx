@@ -1,65 +1,166 @@
-import Image from "next/image";
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import FullCalendar from "@fullcalendar/react";
+import dayGridPlugin from "@fullcalendar/daygrid";
+import timeGridPlugin from "@fullcalendar/timegrid";
+import type { EventInput, DatesSetArg } from "@fullcalendar/core";
+import AuthGuard from "@/components/AuthGuard";
+import { getBookings, type BookingListItem } from "@/services/bookings";
+import { getRooms, type Room } from "@/services/rooms";
+import { logout as logoutApi } from "@/services/auth";
+import { useAuthStore } from "@/store/auth";
+import Button from "@/components/ui/Button";
+
+function bookingToEvent(booking: BookingListItem): EventInput {
+  return {
+    id: String(booking.id),
+    title: booking.agenda,
+    start: booking.startDateTime,
+    end: booking.endDateTime,
+    backgroundColor: `#${booking.room.hexColor}`,
+    borderColor: `#${booking.room.hexColor}`,
+    extendedProps: {
+      roomName: booking.room.roomName,
+      paxCount: booking.paxCount,
+    },
+  };
+}
+
+function formatTime(dateStr: string) {
+  const d = new Date(dateStr);
+  const h = d.getHours();
+  const m = d.getMinutes();
+  const suffix = h >= 12 ? "pm" : "am";
+  const h12 = h % 12 || 12;
+  return m === 0 ? `${h12}${suffix}` : `${h12}:${String(m).padStart(2, "0")}${suffix}`;
+}
 
 export default function Home() {
+  const router = useRouter();
+  const logout = useAuthStore((s) => s.logout);
+  const [events, setEvents] = useState<EventInput[]>([]);
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    getRooms()
+      .then((res) => setRooms(res.data))
+      .catch(() => {});
+  }, []);
+
+  const fetchBookings = useCallback(async (fromDate: string, toDate: string) => {
+    setLoading(true);
+    try {
+      const res = await getBookings({ fromDate, toDate, limit: 500 });
+      setEvents(res.data.list.map(bookingToEvent));
+    } catch {
+      // silently fail — user will see empty calendar
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const handleDatesSet = useCallback(
+    (arg: DatesSetArg) => {
+      const from = arg.startStr.slice(0, 10);
+      const to = arg.endStr.slice(0, 10);
+      fetchBookings(from, to);
+    },
+    [fetchBookings]
+  );
+
+  async function handleLogout() {
+    try {
+      await logoutApi();
+    } catch {
+      // Clear local state even if API call fails
+    }
+    logout();
+    router.replace("/login");
+  }
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
+    <AuthGuard>
+      <div className="min-h-screen bg-white p-6">
+        <div className="mb-4 flex items-center justify-between">
+          <h1 className="text-2xl font-semibold text-foreground">
+            Meeting Room Bookings
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+          <Button variant="outline" onClick={handleLogout}>
+            Sign Out
+          </Button>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+
+        <div className="rrms-calendar rounded-lg border border-gray-200 bg-white p-4">
+          {loading && (
+            <div className="mb-2 text-sm text-gray">Loading bookings...</div>
+          )}
+          <FullCalendar
+            plugins={[dayGridPlugin, timeGridPlugin]}
+            initialView="timeGridWeek"
+            headerToolbar={{
+              left: "timeGridDay,timeGridWeek,dayGridMonth",
+              center: "",
+              right: "title prev,next",
+            }}
+            buttonText={{
+              today: "Today",
+              month: "Month",
+              week: "Week",
+              day: "Day",
+            }}
+            titleFormat={{ year: "numeric", month: "long", day: "2-digit" }}
+            dayHeaderFormat={{ weekday: "long" }}
+            events={events}
+            datesSet={handleDatesSet}
+            editable={false}
+            selectable={false}
+            nowIndicator={true}
+            slotMinTime="00:00:00"
+            slotMaxTime="24:00:00"
+            allDaySlot={false}
+            height="auto"
+            firstDay={1}
+            eventDisplay="block"
+            slotLabelFormat={{
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: false,
+            }}
+            eventContent={(arg) => {
+              const start = arg.event.startStr;
+              const end = arg.event.endStr;
+              const timeRange = `${formatTime(start)} - ${formatTime(end)}`;
+              return (
+                <div className="overflow-hidden px-1.5 py-1 text-xs leading-tight">
+                  <div className="font-semibold text-gray-800">{arg.event.title}</div>
+                  <div className="text-gray-600">{timeRange}</div>
+                  <div className="text-gray-600">
+                    {arg.event.extendedProps.roomName}
+                  </div>
+                </div>
+              );
+            }}
+          />
         </div>
-      </main>
-    </div>
+
+        {/* Room Legend */}
+        {rooms.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center gap-6">
+            {rooms.map((room) => (
+              <div key={room.id} className="flex items-center gap-2">
+                <span
+                  className="inline-block h-4 w-6 rounded-sm"
+                  style={{ backgroundColor: `#${room.hexColor}` }}
+                />
+                <span className="text-sm text-gray-600">{room.roomName}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </AuthGuard>
   );
 }

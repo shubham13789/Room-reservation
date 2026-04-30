@@ -1,11 +1,20 @@
 "use client";
 
 import { useRef, useState, type KeyboardEvent, type ClipboardEvent } from "react";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Button from "@/components/ui/Button";
+import { signup } from "@/services/auth";
+import { verify2FA } from "@/services/auth";
+import { ApiRequestError } from "@/lib/api";
+import { useAuthStore } from "@/store/auth";
 
 export default function OtpPage() {
+  const router = useRouter();
+  const { signupCredentials, setAccessToken, setQrCode, setSignupCredentials } = useAuthStore();
   const [otp, setOtp] = useState<string[]>(Array(6).fill(""));
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
   const inputsRef = useRef<(HTMLInputElement | null)[]>([]);
 
   function handleChange(index: number, value: string) {
@@ -39,6 +48,49 @@ export default function OtpPage() {
     inputsRef.current[Math.min(pasted.length, 5)]?.focus();
   }
 
+  async function handleSubmit(e: React.SyntheticEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const code = otp.join("");
+    if (code.length < 6) {
+      setError("Please enter all 6 digits.");
+      return;
+    }
+
+    setError("");
+    setLoading(true);
+
+    try {
+      if (signupCredentials) {
+        // Signup flow: call signup again with OTP to complete 2FA setup
+        const res = await signup(
+          signupCredentials.email,
+          signupCredentials.password,
+          signupCredentials.fullName,
+          code
+        );
+        setAccessToken(res.data.accessToken);
+        setSignupCredentials(null);
+      } else {
+        // Login flow: verify OTP with temp token
+        const res = await verify2FA(code);
+        setAccessToken(res.data.accessToken);
+      }
+
+      setQrCode(null);
+      router.push("/");
+    } catch (err) {
+      if (err instanceof ApiRequestError) {
+        setError(err.message);
+      } else {
+        setError("Verification failed. Please try again.");
+      }
+      setOtp(Array(6).fill(""));
+      inputsRef.current[0]?.focus();
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <div className="flex min-h-screen">
       {/* Left side - Form */}
@@ -55,19 +107,28 @@ export default function OtpPage() {
 
           {/* Heading */}
           <h2 className="mb-1 text-2xl font-normal text-gray-800">
-            Enter OTP
+            Two-Factor Verification
           </h2>
           <p className="mb-8 text-sm text-gray-400">
-            Please enter the 6-digit code sent to your email.
+            Enter the 6-digit code from your authenticator app to continue.
           </p>
 
-          {/* OTP Inputs */}
-          <form onSubmit={(e) => e.preventDefault()} className="space-y-8">
+          {/* Error */}
+          {error && (
+            <div className="mb-4 rounded-md bg-red-50 px-4 py-3 text-sm text-red-600">
+              {error}
+            </div>
+          )}
+
+          {/* OTP + Submit */}
+          <form onSubmit={handleSubmit} className="space-y-8">
             <div className="flex justify-between gap-3">
               {otp.map((digit, i) => (
                 <input
                   key={i}
-                  ref={(el) => { inputsRef.current[i] = el; }}
+                  ref={(el) => {
+                    inputsRef.current[i] = el;
+                  }}
                   type="text"
                   inputMode="numeric"
                   maxLength={1}
@@ -80,8 +141,8 @@ export default function OtpPage() {
               ))}
             </div>
 
-            <Button type="submit" variant="primary" fullWidth>
-              Submit OTP
+            <Button type="submit" variant="primary" fullWidth disabled={loading}>
+              {loading ? "Verifying..." : "Verify & Continue"}
             </Button>
           </form>
         </div>

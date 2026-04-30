@@ -2,7 +2,7 @@
 
 import { useState, type InputHTMLAttributes } from "react";
 
-type InputVariant = "underline" | "outlined" | "filled";
+type InputVariant = "underline" | "outlined";
 
 interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "type"> {
   label?: string;
@@ -15,9 +15,7 @@ const variantStyles: Record<InputVariant, string> = {
   underline:
     "w-full border-b border-gray-300 py-2 text-sm text-gray-800 outline-none focus:border-gray-800 bg-transparent",
   outlined:
-    "w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-800 outline-none focus:border-gray-800 focus:ring-1 focus:ring-gray-800",
-  filled:
-    "w-full rounded-md border border-transparent bg-gray-100 px-3 py-2 text-sm text-gray-800 outline-none focus:border-gray-800 focus:bg-white",
+    "w-full rounded-md border border-dark-blue px-3 py-2 text-sm text-gray-800 outline-none",
 };
 
 export default function Input({
@@ -36,7 +34,7 @@ export default function Input({
   return (
     <div>
       {label && (
-        <label htmlFor={id} className="mb-1 block text-sm text-gray-500">
+        <label htmlFor={id} className="h-7 block text-base text-gray">
           {label}
         </label>
       )}
@@ -51,7 +49,7 @@ export default function Input({
           <button
             type="button"
             onClick={() => setShowPassword(!showPassword)}
-            className="absolute right-0 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+            className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
           >
             {showPassword ? (
               <svg
@@ -86,7 +84,7 @@ export default function Input({
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   strokeWidth={1.5}
-                  d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.878 9.878L6.59 6.59m7.532 7.532l3.29 3.29M3 3l18 18"
+                  d="M3.98 8.223A10.477 10.477 0 001.934 12c1.292 4.338 5.31 7.5 10.066 7.5.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88"
                 />
               </svg>
             )}

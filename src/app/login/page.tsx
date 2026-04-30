@@ -1,10 +1,49 @@
 "use client";
 
+import { useState } from "react";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Input from "@/components/ui/Input";
 import Button from "@/components/ui/Button";
+import { login } from "@/services/auth";
+import { ApiRequestError } from "@/lib/api";
+import { useAuthStore } from "@/store/auth";
 
 export default function LoginPage() {
+  const router = useRouter();
+  const setAccessToken = useAuthStore((s) => s.setAccessToken);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  async function handleSubmit(e: React.SyntheticEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+
+    try {
+      const res = await login(email, password);
+      const { accessToken, isTwoFAEnabled } = res.data;
+
+      if (isTwoFAEnabled) {
+        setAccessToken(accessToken);
+        router.push("/otp");
+      } else {
+        setAccessToken(accessToken);
+        router.push("/");
+      }
+    } catch (err) {
+      if (err instanceof ApiRequestError) {
+        setError(err.message);
+      } else {
+        setError("Something went wrong. Please try again.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <div className="flex min-h-screen">
       {/* Left side - Form */}
@@ -14,39 +53,54 @@ export default function LoginPage() {
           <Image
             src="/SM_logo_large.png"
             alt="Smartshore"
-            width={180}
-            height={40}
-            className="mb-2"
+            width={482}
+            height={77}
+            className="mb-12.5"
           />
 
           {/* Heading */}
-          <h2 className="mb-1 text-2xl font-normal text-gray-800">
-            Meeting Room Sign In
-          </h2>
-          <p className="mb-8 text-sm text-gray-400">
-            Please enter your details.
-          </p>
+          <div className="heading">
+            <h2 className="mb-1 h-13.5 text-center text-4xl font-normal text-gray-800">
+              Meeting Room Sign In
+            </h2>
+            <p className="mb-9.5 text-center text-base text-light-gray">
+              Please enter your details.
+            </p>
+          </div>
+
+          {/* Error */}
+          {error && (
+            <div className="mb-4 rounded-md bg-red-50 px-4 py-3 text-sm text-red-600">
+              {error}
+            </div>
+          )}
 
           {/* Form */}
-          <form onSubmit={(e) => e.preventDefault()} className="space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-5">
             <Input
               id="email"
               type="email"
               label="Email"
-              variant="underline"
+              variant="outlined"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
             />
 
             <Input
               id="password"
               type="password"
               label="Password"
-              variant="underline"
+              variant="outlined"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
             />
 
             {/* Create account link */}
             <div>
               <a
-                href="#"
+                href="/signup"
                 className="text-sm text-sky-500 hover:text-sky-600"
               >
                 Create account
@@ -54,8 +108,8 @@ export default function LoginPage() {
             </div>
 
             {/* Sign In button */}
-            <Button type="submit" variant="primary" fullWidth>
-              Sign In
+            <Button type="submit" variant="primary" fullWidth disabled={loading}>
+              {loading ? "Signing In..." : "Sign In"}
             </Button>
 
             {/* Divider */}
@@ -66,7 +120,12 @@ export default function LoginPage() {
             </div>
 
             {/* Google login */}
-            <Button type="button" variant="outline" fullWidth>
+            <Button
+              type="button"
+              variant="outline"
+              fullWidth
+              onClick={() => { window.location.href = "/api/auth/google-sso"; }}
+            >
               <svg className="h-5 w-5" viewBox="0 0 24 24">
                 <path
                   d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"

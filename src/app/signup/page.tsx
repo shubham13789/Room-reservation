@@ -1,10 +1,52 @@
 "use client";
 
+import { useState } from "react";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Input from "@/components/ui/Input";
 import Button from "@/components/ui/Button";
+import { signup } from "@/services/auth";
+import { ApiRequestError } from "@/lib/api";
+import { useAuthStore } from "@/store/auth";
 
 export default function SignUpPage() {
+  const router = useRouter();
+  const { setAccessToken, setQrCode, setSignupCredentials } = useAuthStore();
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  async function handleSubmit(e: React.SyntheticEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError("");
+
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const res = await signup(email, password, fullName);
+      setAccessToken(res.data.accessToken);
+      setQrCode(res.data.qrCode);
+      setSignupCredentials({ email, password, fullName });
+      router.push("/qr-setup");
+    } catch (err) {
+      if (err instanceof ApiRequestError) {
+        setError(err.message);
+      } else {
+        setError("Something went wrong. Please try again.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <div className="flex min-h-screen">
       {/* Left side - Form */}
@@ -27,13 +69,33 @@ export default function SignUpPage() {
             Please enter your details to sign up.
           </p>
 
+          {/* Error */}
+          {error && (
+            <div className="mb-4 rounded-md bg-red-50 px-4 py-3 text-sm text-red-600">
+              {error}
+            </div>
+          )}
+
           {/* Form */}
-          <form onSubmit={(e) => e.preventDefault()} className="space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <Input
+              id="fullName"
+              type="text"
+              label="Full Name"
+              variant="underline"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              required
+            />
+
             <Input
               id="email"
               type="email"
               label="Email"
               variant="underline"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
             />
 
             <Input
@@ -41,6 +103,9 @@ export default function SignUpPage() {
               type="password"
               label="Password"
               variant="underline"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
             />
 
             <Input
@@ -48,6 +113,9 @@ export default function SignUpPage() {
               type="password"
               label="Confirm Password"
               variant="underline"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              required
             />
 
             {/* Sign in link */}
@@ -64,8 +132,8 @@ export default function SignUpPage() {
             </div>
 
             {/* Sign Up button */}
-            <Button type="submit" variant="primary" fullWidth>
-              Sign Up
+            <Button type="submit" variant="primary" fullWidth disabled={loading}>
+              {loading ? "Signing Up..." : "Sign Up"}
             </Button>
           </form>
         </div>
